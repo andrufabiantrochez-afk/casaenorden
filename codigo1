@@ -1,0 +1,860 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { 
+  Sun, CheckCircle2, Clock, AlertTriangle, Plus, Mic, Sparkles, 
+  ShoppingBag, Calendar, Briefcase, Home, User, Users, Settings, 
+  ChevronRight, MoreVertical, Trash2, Edit3, Split, Play, RefreshCw, 
+  Check, X, Filter, Search, ShieldCheck, Heart, Coffee, Smile, 
+  Volume2, Cpu, CheckSquare, ListPlus, Send, Tag, ArrowRight, Zap
+} from 'lucide-react';
+
+const INITIAL_USERS = [
+  { id: 'u1', name: 'Andru', avatar: '👨‍💻', availableHours: 6, role: 'Adulto 1' },
+  { id: 'u2', name: 'Sofía', avatar: '👩‍🎨', availableHours: 5, role: 'Adulto 2' }
+];
+
+const CATEGORIES = [
+  { id: 'hogar', name: 'Hogar', icon: '🏠', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+  { id: 'pareja', name: 'Pareja', icon: '❤️', color: 'bg-rose-100 text-rose-800 border-rose-200' },
+  { id: 'hijos', name: 'Hijos & Colegio', icon: '🎒', color: 'bg-blue-100 text-blue-800 border-blue-200' },
+  { id: 'negocio', name: 'Negocio Casa', icon: '💼', color: 'bg-purple-100 text-purple-800 border-purple-200' },
+  { id: 'compras', name: 'Mercado & Compras', icon: '🛒', color: 'bg-amber-100 text-amber-800 border-amber-200' },
+  { id: 'mascotas', name: 'Mascotas', icon: '🐾', color: 'bg-orange-100 text-orange-800 border-orange-200' }
+];
+
+const INITIAL_TASKS = [
+  {
+    id: 't1',
+    title: 'Sacar ropa de la lavadora y tenderla',
+    category: 'hogar',
+    priority: 'importante',
+    assignee: 'u1',
+    assigneeName: 'Andru',
+    duration: 15,
+    deadline: '09:00 AM',
+    timeSlot: 'Mañana',
+    completed: false,
+    type: 'tarea'
+  },
+  {
+    id: 't2',
+    title: 'Llevar los niños al colegio San José',
+    category: 'hijos',
+    priority: 'urgente',
+    assignee: 'u2',
+    assigneeName: 'Sofía',
+    duration: 30,
+    deadline: '07:30 AM',
+    timeSlot: 'Mañana',
+    completed: true,
+    type: 'evento'
+  },
+  {
+    id: 't3',
+    title: 'Responder correos de clientes del taller',
+    category: 'negocio',
+    priority: 'urgente',
+    assignee: 'u1',
+    assigneeName: 'Andru',
+    duration: 45,
+    deadline: '11:00 AM',
+    timeSlot: 'Mañana',
+    completed: false,
+    type: 'negocio'
+  },
+  {
+    id: 't4',
+    title: 'Comprar leche, café, frutas y pañales',
+    category: 'compras',
+    priority: 'importante',
+    assignee: 'u2',
+    assigneeName: 'Sofía',
+    duration: 40,
+    deadline: '04:00 PM',
+    timeSlot: 'Tarde',
+    completed: false,
+    type: 'compra'
+  },
+  {
+    id: 't5',
+    title: 'Preparar propuesta de diseño para cliente VIP',
+    category: 'negocio',
+    priority: 'importante',
+    assignee: 'u1',
+    assigneeName: 'Andru',
+    duration: 90,
+    deadline: '06:00 PM',
+    timeSlot: 'Tarde',
+    completed: false,
+    type: 'negocio'
+  },
+  {
+    id: 't6',
+    title: 'Planear cena de aniversario en casa',
+    category: 'pareja',
+    priority: 'opcional',
+    assignee: 'ambos',
+    assigneeName: 'Ambos',
+    duration: 20,
+    deadline: '09:00 PM',
+    timeSlot: 'Noche',
+    completed: false,
+    type: 'tarea'
+  }
+];
+
+export default function App() {
+  const [tasks, setTasks] = useState(INITIAL_TASKS);
+  const [users, setUsers] = useState(INITIAL_USERS);
+  const [activeTab, setActiveTab] = useState('hoy'); // hoy, hogar_negocio, mercado, calendario, ai
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
+  const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
+  const [quickCaptureText, setQuickCaptureText] = useState('');
+  const [voiceTranscript, setVoiceTranscript] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const [aiAnalyzing, setAiAnalyzing] = useState(false);
+  const [notification, setNotification] = useState(null);
+
+  // Form state for new task
+  const [newTask, setNewTask] = useState({
+    title: '',
+    category: 'hogar',
+    priority: 'importante',
+    assignee: 'u1',
+    duration: 30,
+    hasDeadline: false,
+    deadline: '12:00 PM',
+    type: 'tarea'
+  });
+
+  const showToast = (message) => {
+    setNotification(message);
+    setTimeout(() => setNotification(null), 3500);
+  };
+
+  const metrics = useMemo(() => {
+    const pendingTasks = tasks.filter(t => !t.completed);
+    const urgentCount = pendingTasks.filter(t => t.priority === 'urgente').length;
+    const importantCount = pendingTasks.filter(t => t.priority === 'importante').length;
+    const optionalCount = pendingTasks.filter(t => t.priority === 'normal' || t.priority === 'opcional').length;
+    
+    const totalMinutes = pendingTasks.reduce((acc, t) => acc + (t.duration || 30), 0);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    
+    const availableMinutes = users.reduce((acc, u) => acc + (u.availableHours * 60), 0);
+    const loadPercentage = availableMinutes > 0 ? Math.round((totalMinutes / availableMinutes) * 100) : 100;
+    const isOverloaded = totalMinutes > availableMinutes;
+
+    return {
+      urgentCount,
+      importantCount,
+      optionalCount,
+      timeFormatted: `${hours} h ${minutes} min`,
+      availableFormatted: `${Math.floor(availableMinutes / 60)} h ${availableMinutes % 60} min`,
+      loadPercentage,
+      isOverloaded,
+      totalMinutes,
+      availableMinutes
+    };
+  }, [tasks, users]);
+
+  const toggleTaskComplete = (id) => {
+    setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+    showToast('¡Tarea actualizada con éxito! ✨');
+  };
+
+  const deleteTask = (id) => {
+    setTasks(tasks.filter(t => t.id !== id));
+    showToast('Tarea eliminada.');
+  };
+
+  const handleCreateTask = (e) => {
+    e.preventDefault();
+    if (!newTask.title.trim()) return;
+
+    const assigneeObj = users.find(u => u.id === newTask.assignee);
+    const created = {
+      id: 't_' + Date.now(),
+      title: newTask.title,
+      category: newTask.category,
+      priority: newTask.priority,
+      assignee: newTask.assignee,
+      assigneeName: assigneeObj ? assigneeObj.name : 'Ambos',
+      duration: Number(newTask.duration),
+      deadline: newTask.hasDeadline ? newTask.deadline : 'Sin hora límite',
+      timeSlot: 'Hoy',
+      completed: false,
+      type: newTask.type
+    };
+
+    setTasks([created, ...tasks]);
+    setNewTask({
+      title: '',
+      category: 'hogar',
+      priority: 'importante',
+      assignee: 'u1',
+      duration: 30,
+      hasDeadline: false,
+      deadline: '12:00 PM',
+      type: 'tarea'
+    });
+    setIsAddModalOpen(false);
+    showToast('Nueva tarea agregada al asistente operativo 🚀');
+  };
+
+  const handleQuickCaptureSubmit = (e) => {
+    e.preventDefault();
+    if (!quickCaptureText.trim()) return;
+
+    setAiAnalyzing(true);
+    setTimeout(() => {
+      const rawItems = quickCaptureText.split(/,|\by\b|\n/).map(i => i.trim()).filter(Boolean);
+      
+      const newParsedTasks = rawItems.map((item, idx) => {
+        let cat = 'hogar';
+        let prio = 'importante';
+        const lower = item.toLowerCase();
+        if (lower.includes('comprar') || lower.includes('mercado') || lower.includes('super')) cat = 'compras';
+        else if (lower.includes('niño') || lower.includes('colegio')  || lower.includes('clase')) cat = 'hijos';
+        else if (lower.includes('cliente') || lower.includes('correo') || lower.includes('factura') || lower.includes('negocio')) cat = 'negocio';
+        
+        return {
+          id: 'qc_' + Date.now() + '_' + idx,
+          title: item.charAt(0).toUpperCase() + item.slice(1),
+          category: cat,
+          priority: prio,
+          assignee: 'u1',
+          assigneeName: 'Andru',
+          duration: 20,
+          deadline: 'Hoy',
+          timeSlot: 'Hoy',
+          completed: false,
+          type: 'tarea'
+        };
+      });
+
+      setTasks([...newParsedTasks, ...tasks]);
+      setAiAnalyzing(false);
+      setQuickCaptureText('');
+      setIsQuickCaptureOpen(false);
+      showToast(`⚡ Captura rápida: IA creó ${newParsedTasks.length} tareas organizadas.`);
+    }, 1200);
+  };
+
+  const handleOrganizeDay = () => {
+    setAiAnalyzing(true);
+    setTimeout(() => {
+      const sorted = [...tasks].sort((a, b) => {
+        const score = { urgente: 3, importante: 2, normal: 1, opcional: 0 };
+        return score[b.priority] - score[a.priority];
+      });
+      setTasks(sorted);
+      setAiAnalyzing(false);
+      showToast('✨ ¡Día reorganizado por el Asistente IA! Las prioridades están alineadas.');
+    }, 1000);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans pb-28">
+      {/* Toast Notification */}
+      {notification && (
+        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border border-slate-700 animate-bounce">
+          <Sparkles className="w-5 h-5 text-amber-400" />
+          <span className="text-sm font-medium">{notification}</span>
+        </div>
+      )}
+
+      {/* Header */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-lg shadow-indigo-200">
+              <Home className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold text-slate-900 tracking-tight">Hogar & Negocio IA</h1>
+              <p className="text-xs text-slate-500 font-medium">Menos cosas en la cabeza. Más cosas organizadas.</p>
+            </div>
+          </div>
+          
+          <div className="flex items-center gap-2">
+            <button 
+              onClick={() => setIsQuickCaptureOpen(true)}
+              className="flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-md shadow-amber-200 hover:opacity-95 transition"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>Captura Rápida</span>
+            </button>
+            <div className="flex -space-x-2">
+              {users.map(u => (
+                <div key={u.id} className="w-9 h-9 rounded-full bg-slate-200 border-2 border-white flex items-center justify-center text-sm shadow-xs" title={`${u.name} (${u.role})`}>
+                  {u.avatar}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Container */}
+      <main className="max-w-4xl mx-auto px-4 pt-6">
+        
+        {/* TAB 1: HOY */}
+        {activeTab === 'hoy' && (
+          <div className="space-y-6">
+            
+            {/* Daily Summary Card */}
+            <div className="bg-gradient-to-br from-indigo-900 via-indigo-800 to-slate-900 rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
+              <div className="absolute right-0 top-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+              
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                <div>
+                  <span className="text-xs font-semibold tracking-wider text-indigo-300 uppercase bg-indigo-500/30 px-3 py-1 rounded-full border border-indigo-400/30">
+                    {new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}
+                  </span>
+                  <h2 className="text-2xl font-bold mt-2">Buenos días 👋</h2>
+                </div>
+                
+                <button 
+                  onClick={handleOrganizeDay}
+                  disabled={aiAnalyzing}
+                  className="flex items-center justify-center gap-2 bg-white/10 hover:bg-white/25 border border-white/25 px-4 py-2.5 rounded-2xl text-sm font-semibold transition backdrop-blur-md text-white shadow-lg cursor-pointer"
+                >
+                  <Sparkles className={`w-4 h-4 text-amber-300 ${aiAnalyzing ? 'animate-spin' : ''}`} />
+                  <span>{aiAnalyzing ? 'Organizando con IA...' : '✨ ORGANIZAR MI DÍA'}</span>
+                </button>
+              </div>
+
+              {/* Metrics Grid */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+                <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3.5 border border-white/10">
+                  <div className="flex items-center gap-1.5 text-rose-300 text-xs font-semibold mb-1">
+                    <span className="w-2 h-2 rounded-full bg-rose-400"></span> Urgentes
+                  </div>
+                  <div className="text-2xl font-black">{metrics.urgentCount}</div>
+                </div>
+
+                <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3.5 border border-white/10">
+                  <div className="flex items-center gap-1.5 text-amber-300 text-xs font-semibold mb-1">
+                    <span className="w-2 h-2 rounded-full bg-amber-400"></span> Importantes
+                  </div>
+                  <div className="text-2xl font-black">{metrics.importantCount}</div>
+                </div>
+
+                <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3.5 border border-white/10">
+                  <div className="flex items-center gap-1.5 text-emerald-300 text-xs font-semibold mb-1">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400"></span> Opcionales
+                  </div>
+                  <div className="text-2xl font-black">{metrics.optionalCount}</div>
+                </div>
+
+                <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3.5 border border-white/10">
+                  <div className="flex items-center gap-1.5 text-sky-300 text-xs font-semibold mb-1">
+                    <Clock className="w-3.5 h-3.5" /> Tiempo / Disp.
+                  </div>
+                  <div className="text-sm font-black mt-1">{metrics.timeFormatted} <span className="text-xs font-normal opacity-80">/ {metrics.availableFormatted}</span></div>
+                </div>
+              </div>
+
+              {/* Progress & Overload warning */}
+              <div className="space-y-2 pt-2 border-t border-white/10">
+                <div className="flex justify-between text-xs font-medium text-indigo-200">
+                  <span>Carga del día: {metrics.loadPercentage}%</span>
+                  <span>{metrics.isOverloaded ? '⚠️ Carga excedida' : '✅ Capacidad saludable'}</span>
+                </div>
+                <div className="w-full bg-indigo-950/60 rounded-full h-3 overflow-hidden p-0.5 border border-white/10">
+                  <div 
+                    className={`h-full rounded-full transition-all duration-500 ${metrics.isOverloaded ? 'bg-gradient-to-r from-amber-400 to-rose-500' : 'bg-gradient-to-r from-emerald-400 to-indigo-400'}`}
+                    style={{ width: `${Math.min(metrics.loadPercentage, 100)}%` }}
+                  ></div>
+                </div>
+                {metrics.isOverloaded && (
+                  <p className="text-xs text-amber-300 flex items-center gap-1.5 mt-1 font-medium">
+                    <AlertTriangle className="w-3.5 h-3.5" /> Hoy tienen más tareas de las que razonablemente caben en el tiempo disponible. Sugerimos posponer las opcionales.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Tasks Section Header */}
+            <div className="flex items-center justify-between pt-2">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <span>Tareas para Hoy</span>
+                <span className="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-semibold">
+                  {tasks.filter(t => !t.completed).length} pendientes
+                </span>
+              </h3>
+              
+              <div className="flex items-center gap-2">
+                <button 
+                  onClick={() => setIsAddModalOpen(true)}
+                  className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-sm transition cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> Agregar Tarea
+                </button>
+              </div>
+            </div>
+
+            {/* Tasks List */}
+            <div className="space-y-3">
+              {tasks.length === 0 ? (
+                <div className="bg-white rounded-3xl p-10 text-center border border-slate-200">
+                  <Smile className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+                  <h4 className="font-bold text-slate-700">¡Todo al día!</h4>
+                  <p className="text-xs text-slate-500 mt-1">No hay tareas pendientes en este momento.</p>
+                </div>
+              ) : (
+                tasks.map(task => {
+                  const catInfo = CATEGORIES.find(c => c.id === task.category) || CATEGORIES[0];
+                  return (
+                    <div 
+                      key={task.id}
+                      className={`bg-white rounded-2xl p-4 border transition shadow-xs flex items-center justify-between gap-3 ${task.completed ? 'opacity-60 bg-slate-50 border-slate-200' : 'border-slate-200 hover:border-indigo-300 hover:shadow-md'}`}
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <button 
+                          onClick={() => toggleTaskComplete(task.id)}
+                          className={`w-7 h-7 rounded-xl flex items-center justify-center border transition shrink-0 cursor-pointer ${task.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 hover:border-indigo-500 bg-white'}`}
+                        >
+                          {task.completed && <Check className="w-4 h-4" />}
+                        </button>
+                        
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap mb-1">
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${catInfo.color}`}>
+                              {catInfo.icon} {catInfo.name}
+                            </span>
+                            
+                            {task.priority === 'urgente' && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 border border-rose-200">
+                                🔴 Urgente
+                              </span>
+                            )}
+                            {task.priority === 'importante' && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 border border-amber-200">
+                                🟠 Importante
+                              </span>
+                            )}
+                            {task.priority === 'normal' && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 border border-blue-200">
+                                🟢 Normal
+                              </span>
+                            )}
+                            {task.priority === 'opcional' && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                                ⚪ Opcional
+                              </span>
+                            )}
+                          </div>
+                          
+                          <h4 className={`text-sm font-semibold truncate ${task.completed ? 'line-through text-slate-500' : 'text-slate-900'}`}>
+                            {task.title}
+                          </h4>
+                          
+                          <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
+                            <span className="flex items-center gap-1 font-medium text-slate-600">
+                              👤 {task.assigneeName}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              ⏱ {task.duration} min
+                            </span>
+                            {task.deadline && task.deadline !== 'Sin hora límite' && (
+                              <span className="flex items-center gap-1 text-indigo-600 font-medium">
+                                ⏰ {task.deadline}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button 
+                          onClick={() => deleteTask(task.id)}
+                          className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-slate-100 transition cursor-pointer"
+                          title="Eliminar"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+          </div>
+        )}
+
+        {/* TAB 2: HOGAR & NEGOCIO */}
+        {activeTab === 'hogar_negocio' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">Gestión Dual: Hogar y Pequeño Negocio</h3>
+                  <p className="text-xs text-slate-500">Mantén separadas las responsabilidades operativas de casa y trabajo sin perder el foco.</p>
+                </div>
+                <div className="flex gap-2">
+                  <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-xl text-xs font-semibold">🏠 Casa ({tasks.filter(t => t.category !== 'negocio').length})</span>
+                  <span className="bg-purple-50 text-purple-700 border border-purple-200 px-3 py-1 rounded-xl text-xs font-semibold">💼 Negocio ({tasks.filter(t => t.category === 'negocio').length})</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                <div className="bg-emerald-50/50 rounded-2xl p-4 border border-emerald-100">
+                  <h4 className="text-sm font-bold text-emerald-900 mb-3 flex items-center gap-2">
+                    <Home className="w-4 h-4 text-emerald-600" /> Operaciones del Hogar & Hijos
+                  </h4>
+                  <div className="space-y-2">
+                    {tasks.filter(t => t.category !== 'negocio').map(t => (
+                      <div key={t.id} className="bg-white p-3 rounded-xl border border-emerald-100 text-xs flex justify-between items-center shadow-xs">
+                        <span className="font-medium text-slate-800">{t.title}</span>
+                        <span className="text-slate-500 font-semibold">{t.assigneeName}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-purple-50/50 rounded-2xl p-4 border border-purple-100">
+                  <h4 className="text-sm font-bold text-purple-900 mb-3 flex items-center gap-2">
+                    <Briefcase className="w-4 h-4 text-purple-600" /> Negocio desde Casa
+                  </h4>
+                  <div className="space-y-2">
+                    {tasks.filter(t => t.category === 'negocio').map(t => (
+                      <div key={t.id} className="bg-white p-3 rounded-xl border border-purple-100 text-xs flex justify-between items-center shadow-xs">
+                        <span className="font-medium text-slate-800">{t.title}</span>
+                        <span className="text-slate-500 font-semibold">{t.assigneeName}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: MERCADO & COMPRAS */}
+        {activeTab === 'mercado' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">Lista Inteligente de Mercado y Compras</h3>
+                  <p className="text-xs text-slate-500">Organizado por pasillos y categorías para optimizar las salidas al supermercado.</p>
+                </div>
+                <button 
+                  onClick={() => {
+                    const item = prompt('¿Qué necesitas comprar?');
+                    if(item) {
+                      setTasks([{ id: 'c_' + Date.now(), title: item, category: 'compras', priority: 'importante', assignee: 'u2', assigneeName: 'Sofía', duration: 25, deadline: 'Hoy', completed: false, type: 'compra' }, ...tasks]);
+                      showToast('Ítem agregado a la lista de compras 🛒');
+                    }
+                  }}
+                  className="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-xl text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> Agregar Compra
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {tasks.filter(t => t.category === 'compras').length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-8">No hay pendientes de compras en este momento.</p>
+                ) : (
+                  tasks.filter(t => t.category === 'compras').map(t => (
+                    <div key={t.id} className="flex items-center justify-between p-3.5 bg-amber-50/40 rounded-2xl border border-amber-200/60">
+                      <div className="flex items-center gap-3">
+                        <button 
+                          onClick={() => toggleTaskComplete(t.id)}
+                          className={`w-6 h-6 rounded-lg flex items-center justify-center border transition cursor-pointer ${t.completed ? 'bg-amber-500 border-amber-500 text-white' : 'border-amber-300 bg-white'}`}
+                        >
+                          {t.completed && <Check className="w-3.5 h-3.5" />}
+                        </button>
+                        <span className={`text-sm font-medium ${t.completed ? 'line-through text-slate-400' : 'text-slate-800'}`}>{t.title}</span>
+                      </div>
+                      <span className="text-xs font-semibold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-xl">🛒 Compras</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: CALENDARIO & AGENDA */}
+        {activeTab === 'calendario' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs">
+              <h3 className="text-lg font-bold text-slate-900 mb-1">Agenda Semanal y Compromisos</h3>
+              <p className="text-xs text-slate-500 mb-6">Vista general de citas médicas, colegio de niños, pagos y entregas del negocio.</p>
+              
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+                {['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'].map((day, idx) => (
+                  <div key={day} className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
+                    <div className="text-xs font-bold text-indigo-600 mb-2">{day}</div>
+                    <div className="space-y-2">
+                      {idx === 0 && <div className="bg-white p-2.5 rounded-xl border border-slate-200 text-xs shadow-xs"><span className="font-bold block text-slate-800">🏫 Colegio</span> 07:30 AM</div>}
+                      {idx === 1 && <div className="bg-white p-2.5 rounded-xl border border-slate-200 text-xs shadow-xs"><span className="font-bold block text-slate-800">💡 Pago Luz & Gas</span> 02:00 PM</div>}
+                      {idx === 2 && <div className="bg-white p-2.5 rounded-xl border border-slate-200 text-xs shadow-xs"><span className="font-bold block text-slate-800">🩺 Pediatra niño</span> 04:00 PM</div>}
+                      {idx === 3 && <div className="bg-white p-2.5 rounded-xl border border-slate-200 text-xs shadow-xs"><span className="font-bold block text-slate-800">📦 Envío Pedido</span> 11:00 AM</div>}
+                      {idx === 4 && <div className="bg-white p-2.5 rounded-xl border border-slate-200 text-xs shadow-xs"><span className="font-bold block text-slate-800">❤️ Cena Pareja</span> 08:00 PM</div>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: ASISTENTE IA */}
+        {activeTab === 'ai' && (
+          <div className="space-y-6">
+            <div className="bg-gradient-to-br from-indigo-900 to-violet-900 rounded-3xl p-6 text-white shadow-xl">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-amber-300">
+                  <Cpu className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold">Asistente Operativo Inteligente</h3>
+                  <p className="text-xs text-indigo-200">Pregúntame sobre cómo optimizar la rutina, delegar tareas o planear menús semanales.</p>
+                </div>
+              </div>
+              
+              <div className="bg-white/10 rounded-2xl p-4 backdrop-blur-md mb-4 text-xs text-indigo-100 space-y-2">
+                <p>💡 <strong>Sugerencia del día:</strong> Basado en la carga de hoy (89%), recomendamos que Andru asuma los correos del negocio por la mañana mientras Sofía hace el mercado. Así evitamos cuellos de botella.</p>
+              </div>
+
+              <div className="flex gap-2">
+                <input 
+                  type="text" 
+                  placeholder="Ej: ¿Cómo podemos organizar mejor el almuerzo de la semana?"
+                  className="flex-1 bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-xs text-white placeholder-indigo-300 focus:outline-none focus:border-indigo-400"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && e.target.value.trim()) {
+                      showToast('🤖 IA analizando tu consulta familiar...');
+                      e.target.value = '';
+                    }
+                  }}
+                />
+                <button 
+                  onClick={() => showToast('🤖 IA analizando tu consulta familiar...')}
+                  className="bg-indigo-500 hover:bg-indigo-600 text-white px-5 py-3 rounded-xl text-xs font-semibold shadow-md transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Send className="w-4 h-4" /> Preguntar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+      </main>
+
+      {/* Quick Capture Modal */}
+      {isQuickCaptureOpen && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-200">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                  <Zap className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Captura Rápida</h3>
+                  <p className="text-xs text-slate-500">Descarga tu mente. Escribe todo lo que tengas en la cabeza.</p>
+                </div>
+              </div>
+              <button onClick={() => setIsQuickCaptureOpen(false)} className="p-2 text-slate-400 hover:text-slate-600 rounded-full cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleQuickCaptureSubmit} className="space-y-4">
+              <textarea 
+                rows={4}
+                value={quickCaptureText}
+                onChange={(e) => setQuickCaptureText(e.target.value)}
+                placeholder="Ej: Comprar jabón, llamar al colegio, revisar factura de luz y agendar cita al pediatra..."
+                className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition"
+                autoFocus
+              ></textarea>
+
+              <div className="flex justify-end gap-2">
+                <button 
+                  type="button"
+                  onClick={() => setIsQuickCaptureOpen(false)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button 
+                  type="submit"
+                  disabled={aiAnalyzing}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-semibold shadow-md shadow-indigo-200 transition flex items-center gap-2 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  <span>{aiAnalyzing ? 'Procesando con IA...' : 'Convertir en Tareas'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Task Modal */}
+      {isAddModalOpen && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-slate-900">Crear Nueva Tarea u Obligación</h3>
+              <button onClick={() => setIsAddModalOpen(false)} className="p-2 text-slate-400 hover:text-slate-600 rounded-full cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateTask} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">¿Qué necesitas hacer?</label>
+                <input 
+                  type="text" 
+                  value={newTask.title}
+                  onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
+                  placeholder="Ej: Pagar servicio de internet, comprar útiles..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-800 focus:outline-none focus:border-indigo-500 focus:bg-white transition"
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Categoría</label>
+                  <select 
+                    value={newTask.category}
+                    onChange={(e) => setNewTask({ ...newTask, category: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    {CATEGORIES.map(c => (
+                      <option key={c.id} value={c.id}>{c.icon} {c.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Prioridad</label>
+                  <select 
+                    value={newTask.priority}
+                    onChange={(e) => setNewTask({ ...newTask, priority: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="urgente">🔴 Urgente</option>
+                    <option value="importante">🟠 Importante</option>
+                    <option value="normal">🟢 Normal</option>
+                    <option value="opcional">⚪ Cuando haya tiempo</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">¿Quién lo hace?</label>
+                  <select 
+                    value={newTask.assignee}
+                    onChange={(e) => setNewTask({ ...newTask, assignee: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    {users.map(u => (
+                      <option key={u.id} value={u.id}>{u.avatar} {u.name}</option>
+                    ))}
+                    <option value="ambos">👥 Ambos / Cualquiera</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Tiempo estimado</label>
+                  <select 
+                    value={newTask.duration}
+                    onChange={(e) => setNewTask({ ...newTask, duration: Number(e.target.value) })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value={5}>5 min</option>
+                    <option value={15}>15 min</option>
+                    <option value={30}>30 min</option>
+                    <option value={60}>1 hora</option>
+                    <option value={90}>Más de 1 hora</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button 
+                  type="button"
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button 
+                  type="submit"
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-semibold shadow-md shadow-indigo-200 transition cursor-pointer"
+                >
+                  Guardar Tarea
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Navigation Bar with Central FAB */}
+      <nav className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-slate-200 z-40 shadow-lg">
+        <div className="max-w-md mx-auto px-4 flex items-center justify-around h-16 relative">
+          
+          <button 
+            onClick={() => setActiveTab('hoy')}
+            className={`flex flex-col items-center gap-1 transition cursor-pointer ${activeTab === 'hoy' ? 'text-indigo-600 font-bold' : 'text-slate-400 hover:text-slate-600 font-medium'}`}
+          >
+            <Sun className="w-5 h-5" />
+            <span className="text-[10px]">Hoy</span>
+          </button>
+
+          <button 
+            onClick={() => setActiveTab('hogar_negocio')}
+            className={`flex flex-col items-center gap-1 transition cursor-pointer ${activeTab === 'hogar_negocio' ? 'text-indigo-600 font-bold' : 'text-slate-400 hover:text-slate-600 font-medium'}`}
+          >
+            <Home className="w-5 h-5" />
+            <span className="text-[10px]">Casa & Negocio</span>
+          </button>
+
+          {/* Central FAB Button */}
+          <div className="relative -top-5">
+            <button 
+              onClick={() => setIsAddModalOpen(true)}
+              className="w-14 h-14 rounded-full bg-gradient-to-tr from-indigo-600 to-violet-500 text-white flex items-center justify-center shadow-xl shadow-indigo-300 hover:scale-105 active:scale-95 transition cursor-pointer"
+              title="Agregar tarea u obligación"
+            >
+              <Plus className="w-7 h-7" />
+            </button>
+          </div>
+
+          <button 
+            onClick={() => setActiveTab('mercado')}
+            className={`flex flex-col items-center gap-1 transition cursor-pointer ${activeTab === 'mercado' ? 'text-indigo-600 font-bold' : 'text-slate-400 hover:text-slate-600 font-medium'}`}
+          >
+            <ShoppingBag className="w-5 h-5" />
+            <span className="text-[10px]">Compras</span>
+          </button>
+
+          <button 
+            onClick={() => setActiveTab('ai')}
+            className={`flex flex-col items-center gap-1 transition cursor-pointer ${activeTab === 'ai' ? 'text-indigo-600 font-bold' : 'text-slate-400 hover:text-slate-600 font-medium'}`}
+          >
+            <Sparkles className="w-5 h-5" />
+            <span className="text-[10px]">Asistente IA</span>
+          </button>
+
+        </div>
+      </nav>
+
+    </div>
+  );
+}
